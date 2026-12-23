@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Управленческая аналитика</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#1c2230;--mut:#6b7385;--line:#e4e7ee;--acc:#2f5bea;--pos:#127a4a;--neg:#c0392b;--ozon:#005bff;--wb:#a73afd}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,Segoe UI,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:12px 24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+h1{font-size:18px;margin:0;margin-right:auto}
+main{max-width:1200px;margin:0 auto;padding:20px 24px 60px}
+input,select,button{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:#fff}
+button{cursor:pointer}button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}button.ghost{background:none}
+.presets button{padding:4px 9px;font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:20px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;cursor:pointer;text-align:left;transition:.15s}
+.kpi:hover,.kpi.on{border-color:var(--acc);box-shadow:0 2px 8px #2f5bea22}
+.kpi small{color:var(--mut);display:block}.kpi b{font-size:24px;display:block;margin-top:2px}.kpi em{font-style:normal;color:var(--mut);font-size:12px}
+.kpi.main b{font-size:28px}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}@media(max-width:850px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}.grid .card{margin:0}
+h2{font-size:15px;margin:0 0 10px}h3{font-size:13px;margin:0 0 8px;color:var(--mut)}
+table{width:100%;border-collapse:collapse}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child,th.l,td.l,.l{text-align:left}th{color:var(--mut);font-weight:500;font-size:12px}
+tr.click{cursor:pointer}tr.click:hover{background:#f0f3fb}tr.sub td{background:#fafbfd;font-size:12px;color:var(--mut)}
+.bar{height:10px;border-radius:5px;background:var(--acc);min-width:2px}.barrow{display:grid;grid-template-columns:110px 1fr 110px;gap:10px;align-items:center;margin:7px 0}
+.stack{display:flex;height:22px;border-radius:5px;overflow:hidden;margin:8px 0}.stack i{display:block}
+.legend span{margin-right:14px;font-size:12px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.tag{padding:1px 8px;border-radius:10px;font-size:12px;color:#fff}.tag.ozon{background:var(--ozon)}.tag.wb{background:var(--wb)}
+.tabs{display:flex;gap:4px;margin-bottom:12px;border-bottom:1px solid var(--line)}.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 14px}.tabs button.on{border-color:var(--acc);color:var(--acc);font-weight:600}
+.warn{background:#fff4e0;border:1px solid #f0c36d;border-radius:8px;padding:10px 14px;margin-bottom:16px}
+.drill{border-color:var(--acc);background:#f8faff}
+dialog{border:0;border-radius:12px;padding:22px;width:min(440px,94vw);box-shadow:0 10px 40px #0004}dialog::backdrop{background:#0006}
+dialog label{display:block;margin:8px 0 2px;font-size:12px;color:var(--mut)}dialog input,dialog select{width:100%}
+.row2{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.err{color:var(--neg);min-height:18px;margin-top:8px}
+.x{border:0;background:none;color:var(--mut);padding:0 4px}.x:hover{color:var(--neg)}
+</style>
+</head>
+<body>
+<header>
+  <h1>📊 Управленческая аналитика</h1>
+  <div class="presets">
+    <button onclick="preset('all')">Всё время</button>
+    <button onclick="preset('week')">С 5 по 7 дек</button>
+  </div>
+  <label>с <input type="date" id="from"></label>
+  <label>по <input type="date" id="to"></label>
+  <button class="pri" onclick="openDlg('dPurchase')">+ Поступление</button>
+  <button class="pri" onclick="openDlg('dSale')">+ Продажа</button>
+  <button class="ghost" onclick="resetData()" title="Вернуть тестовые данные">Сброс</button>
+</header>
+
+<main>
+  <div id="warns"></div>
+  <div class="kpis" id="kpis"></div>
+  <div id="drill"></div>
+
+  <div class="grid">
+    <div class="card"><h2>Прибыль по товарам</h2><div id="byProduct"></div></div>
+    <div class="card"><h2>Куда уходят деньги</h2><div id="expStruct"></div><div id="byChannel"></div></div>
+  </div>
+
+  <div class="card">
+    <div class="tabs" id="tabs"></div>
+    <div id="tab"></div>
+  </div>
+</main>
+
+<dialog id="dPurchase"><form method="dialog" onsubmit="return submitPurchase(event)">
+  <h2>Новое поступление</h2>
+  <label>Дата</label><input type="date" name="date" required>
+  <label>Товар</label><input name="product" list="products" required>
+  <div class="row2" style="grid-template-columns:1fr 1fr"><div><label>Количество</label><input type="number" name="qty" min="1" step="1" required></div>
+  <div><label>Цена закупки, ₽</label><input type="number" name="unit_cost" min="0" step="0.01" required></div></div>
+  <div class="err"></div><p style="text-align:right"><button type="button" onclick="this.closest('dialog').close()">Отмена</button> <button class="pri">Добавить</button></p>
+</form></dialog>
+
+<dialog id="dSale"><form method="dialog" onsubmit="return submitSale(event)">
+  <h2>Новая продажа</h2>
+  <label>Дата</label><input type="date" name="date" required>
+  <div class="row2" style="grid-template-columns:1fr 1fr"><div><label>Площадка</label><select name="channel"><option value="ozon">Ozon</option><option value="wb">Wildberries</option></select></div>
+  <div><label>Товар</label><input name="product" list="products" required></div></div>
+  <div class="row2" style="grid-template-columns:1fr 1fr"><div><label>Количество</label><input type="number" name="qty" min="1" step="1" required></div>
+  <div><label>Цена за единицу, ₽</label><input type="number" name="unit_price" min="0" step="0.01" required></div></div>
+  <label>Расходы по продаже, ₽ (необязательно)</label>
+  <div class="row2"><input type="number" name="commission" min="0" step="0.01" placeholder="Комиссия"><input type="number" name="logistics" min="0" step="0.01" placeholder="Логистика"><input type="number" name="ads" min="0" step="0.01" placeholder="Реклама"></div>
+  <div class="err"></div><p style="text-align:right"><button type="button" onclick="this.closest('dialog').close()">Отмена</button> <button class="pri">Добавить</button></p>
+</form></dialog>
+<datalist id="products"></datalist>
+
+<script>
+const $ = id => document.getElementById(id);
+const CH = {ozon:'Ozon', wb:'Wildberries'};
+let R = null, tab = 'sales', drill = null, openSale = null;
+
+const rub = k => (k/100).toLocaleString('ru-RU',{maximumFractionDigits:2}) + ' ₽';
+const dm = d => d.slice(8)+'.'+d.slice(5,7);
+const cls = k => k>0?'pos':k<0?'neg':'';
+const tag = c => `<span class="tag ${c}">${CH[c]}</span>`;
+const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function load(){
+  const q = new URLSearchParams({from:$('from').value, to:$('to').value});
+  R = await (await fetch('/api/report?'+q)).json();
+  $('products').innerHTML = R.stock.map(s=>`<option value="${esc(s.product)}">`).join('');
+  render();
+}
+function preset(p){ $('from').value = p==='week'?'2026-12-05':''; $('to').value = p==='week'?'2026-12-07':''; load(); }
+$('from').onchange = $('to').onchange = load;
+
+function render(){
+  const t = R.totals;
+  $('warns').innerHTML = R.warnings.map(w=>`<div class="warn">⚠️ ${esc(w)}</div>`).join('');
+  const k = [
+    ['profit','Чистая прибыль',rub(t.profit),`маржа ${t.margin??'—'}%`,t.profit,'main'],
+    ['revenue','Выручка',rub(t.revenue),`${t.units} шт. продано`],
+    ['cogs','Себестоимость (FIFO)',rub(t.cogs),t.revenue?`${(t.cogs/t.revenue*100).toFixed(0)}% выручки`:''],
+    ['expenses','Расходы площадок',rub(t.expenses),t.revenue?`${(t.expenses/t.revenue*100).toFixed(0)}% выручки`:''],
+    ['stock','Деньги в остатках',rub(R.stock_value),`${R.stock.reduce((a,s)=>a+s.qty,0)} шт. на складе`],
+  ];
+  $('kpis').innerHTML = k.map(([id,l,v,s,sign,c])=>`<button class="kpi ${c||''} ${drill===id?'on':''}" onclick="toggleDrill('${id}')">
+    <small>${l}</small><b class="${id==='profit'?cls(sign):''}">${v}</b><em>${s} · показать состав →</em></button>`).join('');
+  renderDrill(); renderProducts(); renderExpenses(); renderTabs();
+}
+
+function toggleDrill(id){ drill = drill===id?null:id; render(); if(drill) $('drill').scrollIntoView({behavior:'smooth',block:'nearest'}); }
+
+function renderDrill(){
+  if(!drill){ $('drill').innerHTML=''; return; }
+  const S = R.sales; let title, head, rows;
+  if(drill==='revenue'){ title='Выручка = количество × цена по каждой продаже'; head=['Дата','Площадка','Товар','Кол-во','Цена','Выручка'];
+    rows=S.map(s=>[dm(s.date),tag(s.channel),s.product,s.qty,rub(s.unit_price),rub(s.revenue)]); }
+  if(drill==='cogs'){ title='Себестоимость = списание партий по FIFO (самые старые партии уходят первыми)'; head=['Продажа','Товар','Из партии','Кол-во','Цена закупки','Сумма'];
+    rows=S.flatMap(s=>s.allocations.map(a=>[`${dm(s.date)} ${CH[s.channel]}`,s.product,`поступление ${dm(a.date)}`,a.qty,rub(a.unit_cost),rub(a.amount)])); }
+  if(drill==='expenses'){ title='Расходы площадок по продажам'; head=['Дата','Площадка','Товар','Комиссия','Логистика','Реклама','Всего'];
+    rows=S.map(s=>[dm(s.date),tag(s.channel),s.product,rub(s.expenses.commission),rub(s.expenses.logistics),rub(s.expenses.ads),rub(s.expenses_total)]); }
+  if(drill==='profit'){ title='Прибыль = выручка − себестоимость − расходы, по каждой продаже'; head=['Дата','Площадка','Товар','Выручка','Себестоимость','Расходы','Прибыль'];
+    rows=S.map(s=>[dm(s.date),tag(s.channel),s.product,rub(s.revenue),'−'+rub(s.cogs),'−'+rub(s.expenses_total),`<b class="${cls(s.profit)}">${rub(s.profit)}</b>`]); }
+  if(drill==='stock'){ title='Остаток = нераспроданные партии по их закупочной цене'; head=['Товар','Партия от','Осталось','Цена закупки','Стоимость'];
+    rows=R.stock.flatMap(s=>s.layers.map(l=>[s.product,dm(l.date),l.qty??l.left,rub(l.unit_cost),rub(l.left*l.unit_cost)])); }
+  $('drill').innerHTML = `<div class="card drill"><h2>${title}</h2>${table(head,rows)}</div>`;
+}
+const TXT=['Площадка','Товар','Продажа','Из партии','Партия от','Партии (FIFO-очередь)'];
+function table(head,rows){ const L=head.map(h=>TXT.includes(h)?' class="l"':''); return rows.length?`<table><tr>${head.map((h,i)=>`<th${L[i]}>${h}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map((c,i)=>`<td${L[i]}>${c}</td>`).join('')}</tr>`).join('')}</table>`:'<p style="color:var(--mut)">Нет данных за период</p>'; }
+
+function renderProducts(){
+  const rows = [...R.by_product].sort((a,b)=>b.profit-a.profit), max = Math.max(1,...rows.map(r=>Math.abs(r.profit)));
+  $('byProduct').innerHTML = rows.map(r=>`<div class="barrow"><span>${esc(r.key)}</span>
+    <div><div class="bar" style="width:${Math.abs(r.profit)/max*100}%;background:${r.profit<0?'var(--neg)':'var(--pos)'}"></div></div>
+    <span class="${cls(r.profit)}" style="text-align:right"><b>${rub(r.profit)}</b></span></div>
+    <div style="margin:-4px 0 8px;font-size:12px;color:var(--mut)">маржа ${r.margin??'—'}% · выручка ${rub(r.revenue)} · ${r.units} шт.</div>`).join('') || '<p>Нет продаж за период</p>';
+}
+
+function renderExpenses(){
+  const t = R.totals, parts=[['commission','Комиссия','#2f5bea'],['logistics','Логистика','#f59e0b'],['ads','Реклама','#e0457b']];
+  const tot = t.expenses||1;
+  $('expStruct').innerHTML = `<h3>Структура расходов — ${rub(t.expenses)}</h3><div class="stack">${parts.map(([k,,c])=>`<i style="width:${t[k]/tot*100}%;background:${c}"></i>`).join('')}</div>
+    <div class="legend">${parts.map(([k,l,c])=>`<span><i style="background:${c}"></i>${l} ${rub(t[k])}</span>`).join('')}</div>`;
+  $('byChannel').innerHTML = `<h3 style="margin-top:14px">По площадкам</h3>` + table(['Площадка','Выручка','Расходы','Прибыль','Маржа'],
+    R.by_channel.map(r=>[tag(r.key),rub(r.revenue),rub(r.expenses),`<b class="${cls(r.profit)}">${rub(r.profit)}</b>`,(r.margin??'—')+'%']));
+}
+
+const TABS = {sales:'Продажи', matrix:'Товар × площадка', purchases:'Поступления', stock:'Остатки'};
+function renderTabs(){
+  $('tabs').innerHTML = Object.entries(TABS).map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';renderTabs()">${l}</button>`).join('');
+  let h='';
+  if(tab==='sales'){
+    h = `<table><tr><th>Дата</th><th class="l">Площадка</th><th class="l">Товар</th><th>Кол-во</th><th>Цена</th><th>Выручка</th><th>Себест.</th><th>Расходы</th><th>Прибыль</th><th></th></tr>`
+      + R.sales.map(s=>`<tr class="click" onclick="openSale=openSale===${s.id}?null:${s.id};renderTabs()"><td>${dm(s.date)}</td><td class="l">${tag(s.channel)}</td><td class="l">${esc(s.product)}</td><td>${s.qty}</td><td>${rub(s.unit_price)}</td><td>${rub(s.revenue)}</td><td>${rub(s.cogs)}</td><td>${rub(s.expenses_total)}</td><td class="${cls(s.profit)}"><b>${rub(s.profit)}</b></td><td><button class="x" title="Удалить" onclick="event.stopPropagation();del('sales',${s.id})">✕</button></td></tr>`
+        + (openSale===s.id ? `<tr class="sub"><td colspan="10" class="l">Расчёт FIFO: ${s.allocations.map(a=>`${a.qty} шт. × ${rub(a.unit_cost)} (партия ${dm(a.date)})`).join(' + ')||'—'} = <b>${rub(s.cogs)}</b>${s.shortage?` · <b class="neg">не хватило ${s.shortage} шт.</b>`:''}<br>Расходы: комиссия ${rub(s.expenses.commission)}, логистика ${rub(s.expenses.logistics)}, реклама ${rub(s.expenses.ads)}<br>Прибыль: ${rub(s.revenue)} − ${rub(s.cogs)} − ${rub(s.expenses_total)} = <b>${rub(s.profit)}</b></td></tr>`:'')).join('')
+      + `</table><p style="color:var(--mut);font-size:12px">Нажмите на строку, чтобы увидеть детализацию расчёта.</p>`;
+  } else if(tab==='matrix'){
+    h = table(['Товар','Площадка','Кол-во','Выручка','Себест.','Расходы','Прибыль','Маржа'], R.by_product_channel.map(r=>[esc(r.product),tag(r.channel),r.units,rub(r.revenue),rub(r.cogs),rub(r.expenses),`<b class="${cls(r.profit)}">${rub(r.profit)}</b>`,(r.margin??'—')+'%']));
+  } else if(tab==='purchases'){
+    h = `<table><tr><th>Дата</th><th class="l">Товар</th><th>Кол-во</th><th>Цена закупки</th><th>Сумма</th><th></th></tr>`+R.purchases.map(p=>`<tr><td>${dm(p.date)}</td><td class="l">${esc(p.product)}</td><td>${p.qty}</td><td>${rub(p.unit_cost)}</td><td>${rub(p.amount)}</td><td><button class="x" title="Удалить" onclick="del('purchases',${p.id})">✕</button></td></tr>`).join('')+'</table>';
+  } else {
+    h = table(['Товар','Остаток, шт.','Ср. цена','Стоимость остатка','Партии (FIFO-очередь)'], R.stock.map(s=>[esc(s.product),s.qty,rub(s.avg_cost),`<b>${rub(s.value)}</b>`,s.layers.map(l=>`${l.left}×${rub(l.unit_cost)}`).join(', ')||'—']));
+  }
+  $('tab').innerHTML = h;
+}
+
+function openDlg(id){ const d=$(id); d.querySelector('form').reset(); d.querySelector('input[type=date]').value = $('to').value||R.sales.at(-1)?.date||new Date().toISOString().slice(0,10); d.querySelector('.err').textContent=''; d.showModal(); }
+async function post(url,form){
+  const body = Object.fromEntries(new FormData(form));
+  const r = await fetch(url,{method:'POST',body:JSON.stringify(body)});
+  if(!r.ok){ form.querySelector('.err').textContent = (await r.json()).error; return false; }
+  form.closest('dialog').close(); await load(); return false;
+}
+const submitPurchase = e => { e.preventDefault(); post('/api/purchases',e.target); return false; };
+const submitSale = e => { e.preventDefault(); post('/api/sales',e.target); return false; };
+async function del(t,id){ if(confirm('Удалить запись? Показатели будут пересчитаны.')){ await fetch(`/api/${t}/${id}`,{method:'DELETE'}); load(); } }
+async function resetData(){ if(confirm('Вернуть исходные тестовые данные?')){ await fetch('/api/reset',{method:'POST'}); load(); } }
+load();
+</script>
+</body>
+</html>
